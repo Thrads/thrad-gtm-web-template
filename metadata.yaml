@@ -1,6 +1,8 @@
 homepage: "https://thrad.ai"
-documentation: "https://github.com/Thrads/thrad-gtm-web-template/blob/6830dc6bf69c4c6d49a8f21e96b8d197d9fd6b65/README.md"
+documentation: "https://github.com/Thrads/thrad-gtm-web-template/blob/563f321c13a373ed3b19884926f3503d907d492c/README.md"
 versions:
+  - sha: 563f321c13a373ed3b19884926f3503d907d492c
+    changeNotes: "Load the SDK before consent in hold mode: keep the click and hold events until the visitor grants; clear them on refusal."
   - sha: 6830dc6bf69c4c6d49a8f21e96b8d197d9fd6b65
     changeNotes: "Correct category-specific fields and consent bridge permissions; real GTM Preview loading, consent and event cases verified."
   - sha: 3de93f858fe85c9422dfd6f78438a3885b7712be
