@@ -9,11 +9,11 @@ Both the initial setup prompt and the persistent Setup tab reach this flow.
 
 ## Pilot release
 
-Use [v0.1.0-pilot.2](https://github.com/Thrads/thrad-gtm-web-template/releases/tag/v0.1.0-pilot.2):
-[template.tpl](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.2/template.tpl),
-[SHA256SUMS](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.2/SHA256SUMS),
-and [acceptance record](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.2/acceptance.md).
-The template SHA-256 is `2a91b552385452f1cd67c069ebb57b3f4c09c75b572802db0db67c17175c365d`.
+Use [v0.1.0-pilot.3](https://github.com/Thrads/thrad-gtm-web-template/releases/tag/v0.1.0-pilot.3):
+[template.tpl](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.3/template.tpl),
+[SHA256SUMS](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.3/SHA256SUMS),
+and [acceptance record](https://github.com/Thrads/thrad-gtm-web-template/releases/download/v0.1.0-pilot.3/acceptance.md).
+The template SHA-256 is `5a3812e2c0f9c8cf77b0b996bee4a87ae70368d355f7d0742235376d090a35fa`.
 Download the template and checksum into one directory, then run:
 
 ```sh
@@ -63,18 +63,30 @@ and assume it runs before the next GTM event.
 
 | Visitor choice | Thrad behavior |
 | --- | --- |
-| Any of ad_storage, analytics_storage or ad_user_data denied | Measurement is blocked; events attempted in this state are discarded. |
-| All three granted | Installation may resume; new eligible events can be sent. Previously denied events are not replayed. |
+| Not decided yet (defaults denied, banner open) | The SDK loads and keeps the Thrad click on the device, but sends nothing: no events, no configuration request. Events from this state are held in memory for up to 5 minutes. |
+| All three granted | Held events are sent, and new eligible events can be sent. |
+| The CMP updates any of ad_storage, analytics_storage or ad_user_data to denied | Measurement is blocked, held events are dropped and the stored click is removed. |
 | ad_personalization denied | Measurement can remain allowed, but personalization is disabled. |
 | Consent withdrawn | Pending tracking is invalidated; already-sent requests cannot be recalled. Re-grant does not authorize old events to replay. |
 
+The SDK tells "not decided" from "refused" by the CMP's Google Consent Mode
+**update**, read from GTM's consent state or the dataLayer, or by the CMP's own
+API where Thrad reads it (Didomi, OneTrust, Cookiebot, Usercentrics, TCF). A
+denied default is the banner's starting state. If none of those shows a
+refusal, held events expire after 5 minutes and are never sent. Once a page has
+seen a grant, any later denial is a withdrawal, not a hold. One known limit: if
+the visitor refuses and then grants before the SDK has finished loading, events
+queued before the refusal are treated as covered by that later grant.
+
 GTM considers an **unset** consent type granted. Never use unset state as
 consent. Do not enable an option that overrides consent, such as **Always fire**.
-The adapter needs to execute to register its consent listeners even when its
-own checks suppress measurement. If you add GTM Additional Consent Checks that
-block the entire tag, ensure your CMP's post-grant event also triggers the
-Install tag; a tag that never ran cannot register a listener. Preview the actual
-configuration rather than assuming grant will restart it.
+Do **not** add GTM Additional Consent Checks (such as "require ad_storage") to
+the Install tag. The template enforces consent itself, and it has to run before
+the visitor decides to keep the click: visitors often leave the landing page,
+for example through a Google or Apple sign-in, before they answer the banner.
+An Install tag gated on consent loses those clicks, and a tag that never ran
+cannot register its consent listeners. Preview the actual configuration rather
+than assuming grant will restart it.
 
 ## 3. Map a purchase
 
