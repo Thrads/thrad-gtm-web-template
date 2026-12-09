@@ -327,13 +327,16 @@ if (!consent) {
       snapshot.analytics_storage === 'granted' && snapshot.ad_user_data === 'granted';
     snapshot.personalization = snapshot.measurement && snapshot.ad_personalization === 'granted';
     const previous = consent.snapshot;
+    // The SDK holds the click and events until the visitor first decides. Once
+    // this page has seen a grant, anything short of a grant is a withdrawal.
+    snapshot.hold = !previous || (previous.hold === true && !previous.measurement);
     if ((!previous || previous.measurement) && !snapshot.measurement) consent.revision++;
     snapshot.revision = consent.revision;
     consent.snapshot = snapshot;
     // Publish synchronously so SDK bootstrap and pending work see withdrawal.
     set('thradTagGtmConsent', snapshot, true);
     if (typeof copy('thradTag') === 'function') {
-      if (!snapshot.measurement && copy('thradTag.__thradTag') !== true) {
+      if (previous && previous.measurement && !snapshot.measurement && copy('thradTag.__thradTag') !== true) {
         const pending = copy('thradTag.q');
         if (getType(pending) === 'array') {
           set('thradTag.q', pending.filter((entry) => entry && (entry[0] === 'set' || entry[0] === 'consent' || entry[0] === 'get')), true);
@@ -349,7 +352,6 @@ if (!consent) {
   ['ad_storage', 'analytics_storage', 'ad_user_data', 'ad_personalization'].forEach((name) => listen(name, sync));
 }
 const start = (emitEvent) => {
-  if (!consent.snapshot.measurement) { success(); return; }
 let state = storage.getItem('loader');
 if (state && state.failed) {
   failure();
@@ -408,8 +410,9 @@ if (existing) {
 }
 
 };
-// Only installation is resumed after grant. Suppressed conversion events are
-// discarded, not saved for later replay. One initializer per target/page.
+// The SDK loads before the visitor decides and holds events until then. A
+// grant re-announces the target so the SDK loads its config. One initializer
+// per target/page.
 if (mode === 'install' && !consent.initializers.some((entry) => entry.tagId === tagId)) {
   consent.initializers.push({ tagId: tagId, run: () => start(false) });
 }
@@ -974,7 +977,7 @@ scenarios:
     runCode({ tagId: '   ' });
     assertApi('gtmOnFailure').wasCalled(); assertThat(injections).hasLength(0);
     assertApi('createArgumentsQueue').wasNotCalled();
-- name: Denial prevents loading and grant resumes installation without event replay
+- name: An undecided visitor loads the SDK in hold mode and early events wait for it
   code: |-
     const globals = {};
     const memory = {};
@@ -1011,11 +1014,13 @@ scenarios:
     consent.ad_storage = false;
     runCode({ tagId: 'account-a' });
     runCode({ tagId: 'account-a', mode: 'event', eventType: 'purchase', orderId: 'order-1', value: 0, currency: 'USD' });
-    assertThat(injections).hasLength(0);
-    assertThat(globals.thradTagGtmConsent.measurement).isFalse();
-    update('ad_storage', true);
     assertThat(injections).hasLength(1);
-    assertThat(globals.thradTag.q.filter((entry) => entry[0] === 'event')).hasLength(0);
+    assertThat(globals.thradTagGtmConsent.measurement).isFalse();
+    assertThat(globals.thradTagGtmConsent.hold).isTrue();
+    assertThat(globals.thradTag.q.filter((entry) => entry[0] === 'conversion')).hasLength(1);
+    update('ad_storage', true);
+    assertThat(globals.thradTagGtmConsent.measurement).isTrue();
+    assertThat(injections).hasLength(1);
     ready(); injections[0].success();
     assertApi('gtmOnSuccess').wasCalled();
 - name: Withdrawal removes pending tracking and preserves personalization denial
